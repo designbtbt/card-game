@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>簡易卡牌對戰</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #eee;
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* ===== 頂部資訊列 ===== */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 24px;
+      background: rgba(0,0,0,0.4);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .top-bar .title { font-size: 1.4rem; font-weight: bold; letter-spacing: 2px; }
+    .mana-display {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .mana-crystal {
+      width: 22px; height: 22px;
+      background: #3498db;
+      border-radius: 50%;
+      border: 2px solid #2980b9;
+      box-shadow: 0 0 8px #3498db;
+    }
+    .mana-crystal.empty { background: #2c3e50; box-shadow: none; border-color: #1a252f; }
+    .hp {
+      font-size: 1.3rem;
+      font-weight: bold;
+      padding: 4px 12px;
+      border-radius: 20px;
+      background: rgba(231, 76, 60, 0.3);
+      border: 1px solid #e74c3c;
+    }
+
+    /* ===== 遊戲主要區域 ===== */
+    .game-area {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 60px);
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 10px;
+    }
+
+    /* 敵方區域 */
+    .enemy-zone, .player-zone {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+    }
+    .enemy-zone { justify-content: flex-start; padding-top: 10px; }
+    .player-zone { justify-content: flex-end; padding-bottom: 10px; }
+
+    .board {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      min-height: 150px;
+      padding: 10px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 12px;
+      border: 1px dashed rgba(255,255,255,0.1);
+    }
+
+    .hand {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      min-height: 160px;
+      padding: 8px;
+    }
+
+    /* ===== 卡牌樣式 ===== */
+    .card {
+      width: 110px;
+      height: 150px;
+      background: linear-gradient(160deg, #2c3e50, #1a252f);
+      border-radius: 10px;
+      border: 3px solid #f1c40f;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      flex-shrink: 0;
+    }
+    .card:hover { transform: translateY(-12px); z-index: 10; }
+    .card.selected {
+      border-color: #e74c3c;
+      box-shadow: 0 0 20px #e74c3c;
+      transform: translateY(-18px);
+    }
+    .card.can-attack {
+      border-color: #2ecc71;
+      box-shadow: 0 0 15px #2ecc71;
+    }
+    .card.exhausted { opacity: 0.7; filter: grayscale(0.4); }
+
+    .card .cost {
+      position: absolute;
+      top: -8px; left: -8px;
+      width: 28px; height: 28px;
+      background: #3498db;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: bold; font-size: 14px;
+      border: 2px solid #fff;
+    }
+    .card .name {
+      position: absolute;
+      top: 28px; left: 0; right: 0;
+      text-align: center;
+      font-size: 13px;
+      font-weight: bold;
+      padding: 0 4px;
+      line-height: 1.2;
+    }
+    .card .stats {
+      position: absolute;
+      bottom: 8px; left: 0; right: 0;
+      display: flex;
+      justify-content: space-around;
+      font-size: 18px;
+      font-weight: bold;
+    }
+    .card .attack { color: #e67e22; }
+    .card .health { color: #e74c3c; }
+
+    /* 敵方手牌（背面） */
+    .card-back {
+      width: 90px; height: 120px;
+      background: linear-gradient(135deg, #8e44ad, #9b59b6);
+      border-radius: 8px;
+      border: 2px solid #6c3483;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+    }
+
+    /* ===== 中間操作區 ===== */
+    .center-controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 20px;
+      padding: 12px;
+    }
+    button {
+      padding: 10px 28px;
+      font-size: 1rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    #end-turn-btn {
+      background: #27ae60;
+      color: white;
+    }
+    #end-turn-btn:hover { background: #2ecc71; transform: scale(1.05); }
+    #end-turn-btn:disabled {
+      background: #7f8c8d;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .turn-info {
+      font-size: 1.1rem;
+      padding: 8px 16px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+    }
+
+    /* ===== 提示與結束畫面 ===== */
+    .message {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.85);
+      padding: 30px 50px;
+      border-radius: 16px;
+      font-size: 1.5rem;
+      text-align: center;
+      z-index: 100;
+      display: none;
+      border: 2px solid #f1c40f;
+    }
+    .message.show { display: block; animation: fadeIn 0.3s; }
+    @keyframes fadeIn { from { opacity: 0; transform: translate(-50%,-50%) scale(0.9); } }
+
+    .hint {
+      text-align: center;
+      font-size: 0.9rem;
+      color: #aaa;
+      padding: 6px;
+      min-height: 28px;
+    }
+
+    /* 受傷閃爍 */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .shake { animation: shake 0.4s; }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部資訊 -->
+  <div class="top-bar">
+    <div class="title">簡易卡牌對戰</div>
+    <div style="display:flex; gap:20px; align-items:center;">
+      <div>敵方生命 <span class="hp" id="enemy-hp">30</span></div>
+      <div>你的生命 <span class="hp" id="player-hp">30</span></div>
+    </div>
+  </div>
+
+  <div class="game-area">
+    <!-- 敵方 -->
+    <div class="enemy-zone">
+      <div class="hint" id="enemy-hint">敵方手牌</div>
+      <div class="hand" id="enemy-hand"></div>
+      <div class="board" id="enemy-board"></div>
+    </div>
+
+    <!-- 中間控制 -->
+    <div class="center-controls">
+      <div class="turn-info" id="turn-info">準備開始</div>
+      <button id="end-turn-btn" disabled>結束回合</button>
+      <div class="mana-display" id="mana-display"></div>
+    </div>
+
+    <!-- 玩家 -->
+    <div class="player-zone">
+      <div class="board" id="player-board"></div>
+      <div class="hand" id="player-hand"></div>
+      <div class="hint" id="player-hint">點擊「開始遊戲」</div>
+    </div>
+  </div>
+
+  <div class="message" id="message"></div>
+
+<script>
+/* =========================================================
+   卡牌資料（類似 Unity 的 ScriptableObject）
+   ========================================================= */
+const CARD_DATABASE = [
+  { id: 1, name: "新兵",     cost: 1, attack: 1, health: 2 },
+  { id: 2, name: "士兵",     cost: 2, attack: 2, health: 3 },
+  { id: 3, name: "騎士",     cost: 3, attack: 3, health: 4 },
+  { id: 4, name: "弓箭手",   cost: 2, attack: 3, health: 2 },
+  { id: 5, name: "盾衛",     cost: 3, attack: 1, health: 6 },
+  { id: 6, name: "狂戰士",   cost: 4, attack: 5, health: 3 },
+  { id: 7, name: "法師",     cost: 3, attack: 4, health: 2 },
+  { id: 8, name: "龍騎士",   cost: 5, attack: 5, health: 5 },
+  { id: 9, name: "刺客",     cost: 4, attack: 6, health: 2 },
+  { id:10, name: "守護者",   cost: 6, attack: 4, health: 8 },
+];
+
+/* =========================================================
+   工具函式
+   ========================================================= */
+function createCardData() {
+  // 從資料庫隨機抽一張，回傳新物件（避免參考同一份資料）
+  const base = CARD_DATABASE[Math.floor(Math.random() * CARD_DATABASE.length)];
+  return {
+    uid: Math.random().toString(36).slice(2), // 唯一 ID
+    id: base.id,
+    name: base.name,
+    cost: base.cost,
+    attack: base.attack,
+    health: base.health,
+    maxHealth: base.health,
+    canAttack: false,
+    exhausted: false
+  };
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* =========================================================
+   遊戲核心狀態
+   ========================================================= */
+const game = {
+  player: {
+    hp: 30,
+    mana: 0,
+    maxMana: 0,
+    hand: [],
+    board: [],
+    deck: []
+  },
+  enemy: {
+    hp: 30,
+    mana: 0,
+    maxMana: 0,
+    hand: [],
+    board: [],
+    deck: []
+  },
+  turn: "player",          // "player" | "enemy"
+  selectedCard: null,      // 目前選中的場上隨從（用來攻擊）
+  gameOver: false,
+  started: false
+};
+
+/* =========================================================
+   初始化牌組
+   ========================================================= */
+function initDecks() {
+  // 每人 20 張牌（可重複）
+  const makeDeck = () => {
+    const deck = [];
+    for (let i = 0; i < 20; i++) deck.push(createCardData());
+    return shuffle(deck);
+  };
+  game.player.deck = makeDeck();
+  game.enemy.deck = makeDeck();
+}
+
+/* =========================================================
+   抽牌
+   ========================================================= */
+function drawCard(who, count = 1) {
+  const p = game[who];
+  for (let i = 0; i < count; i++) {
+    if (p.deck.length === 0) {
+      // 牌抽完就受傷（簡化規則）
+      p.hp -= 1;
+      continue;
+    }
+    if (p.hand.length >= 7) {
+      p.deck.pop(); // 手牌滿了直接丟掉
+      continue;
+    }
+    p.hand.push(p.deck.pop());
+  }
+}
+
+/* =========================================================
+   開始新回合
+   ========================================================= */
+function startTurn(who) {
+  const p = game[who];
+  // 增加法力（最多 10）
+  p.maxMana = Math.min(10, p.maxMana + 1);
+  p.mana = p.maxMana;
+
+  // 場上隨從可以攻擊
+  p.board.forEach(c => {
+    c.canAttack = true;
+    c.exhausted = false;
+  });
+
+  drawCard(who, 1);
+  game.turn = who;
+  game.selectedCard = null;
+  render();
+  updateHint();
+}
+
+/* =========================================================
+   出牌
+   ========================================================= */
+function playCard(who, handIndex) {
+  if (game.gameOver || game.turn !== who) return;
+
+  const p = game[who];
+  const card = p.hand[handIndex];
+  if (!card || card.cost > p.mana) return;
+  if (p.board.length >= 5) {
+    showTempMessage("場上最多 5 個隨從");
+    return;
+  }
+
+  p.mana -= card.cost;
+  p.hand.splice(handIndex, 1);
+  card.canAttack = false; // 剛上場不能攻擊（召喚失調）
+  card.exhausted = true;
+  p.board.push(card);
+
+  render();
+  updateHint();
+}
+
+/* =========================================================
+   攻擊
+   ========================================================= */
+function attack(attacker, targetType, targetIndex = null) {
+  // attacker 是卡牌物件
+  if (!attacker.canAttack || attacker.exhausted) return;
+
+  let targetHpOwner = null;
+  let targetCard = null;
+
+  if (targetType === "hero") {
+    // 攻擊英雄
+    if (game.turn === "player") {
+      game.enemy.hp -= attacker.attack;
+      targetHpOwner = "enemy";
+    } else {
+      game.player.hp -= attacker.attack;
+      targetHpOwner = "player";
+    }
+  } else if (targetType === "minion") {
+    const board = game.turn === "player" ? game.enemy.board : game.player.board;
+    targetCard = board[targetIndex];
+    if (!targetCard) return;
+
+    // 互相傷害
+    targetCard.health -= attacker.attack;
+    attacker.health -= targetCard.attack;
+
+    // 死亡判定
+    if (targetCard.health <= 0) board.splice(targetIndex, 1);
+    if (attacker.health <= 0) {
+      const myBoard = game.turn === "player" ? game.player.board : game.enemy.board;
+      const idx = myBoard.findIndex(c => c.uid === attacker.uid);
+      if (idx !== -1) myBoard.splice(idx, 1);
+    }
+  }
+
+  attacker.canAttack = false;
+  attacker.exhausted = true;
+  game.selectedCard = null;
+
+  checkWin();
+  render();
+  updateHint();
+}
+
+/* =========================================================
+   結束回合
+   ========================================================= */
+function endTurn() {
+  if (game.gameOver || game.turn !== "player") return;
+
+  // 輪到敵方
+  startTurn("enemy");
+
+  // 簡單 AI
+  setTimeout(enemyAI, 600);
+}
+
+/* =========================================================
+   簡單電腦 AI
+   ========================================================= */
+function enemyAI() {
+  if (game.gameOver) return;
+
+  const e = game.enemy;
+
+  // 1. 盡量出牌（從便宜的開始）
+  let played = true;
+  while (played) {
+    played = false;
+    // 找出目前能出的最貴牌
+    let bestIdx = -1;
+    let bestCost = -1;
+    e.hand.forEach((c, i) => {
+      if (c.cost <= e.mana && c.cost > bestCost && e.board.length < 5) {
+        bestCost = c.cost;
+        bestIdx = i;
+      }
+    });
+    if (bestIdx !== -1) {
+      playCard("enemy", bestIdx);
+      played = true;
+    }
+  }
+
+  // 2. 攻擊
+  setTimeout(() => {
+    const attackers = e.board.filter(c => c.canAttack);
+    attackers.forEach(atk => {
+      if (game.gameOver) return;
+
+      // 優先打能擊殺的隨從，否則打英雄
+      let targetIdx = -1;
+      let targetType = "hero";
+
+      game.player.board.forEach((m, i) => {
+        if (m.health <= atk.attack) targetIdx = i;
+      });
+
+      if (targetIdx !== -1) {
+        attack(atk, "minion", targetIdx);
+      } else {
+        attack(atk, "hero");
+      }
+    });
+
+    // 3. 結束敵方回合
+    setTimeout(() => {
+      if (!game.gameOver) {
+        startTurn("player");
+      }
+    }, 500);
+  }, 400);
+}
+
+/* =========================================================
+   勝負判定
+   ========================================================= */
+function checkWin() {
+  if (game.player.hp <= 0) {
+    game.gameOver = true;
+    showMessage("你輸了！敵方獲勝");
+  } else if (game.enemy.hp <= 0) {
+    game.gameOver = true;
+    showMessage("恭喜！你贏了！");
+  }
+}
+
+/* =========================================================
+   畫面渲染
+   ========================================================= */
+function render() {
+  // 生命值
+  document.getElementById("player-hp").textContent = game.player.hp;
+  document.getElementById("enemy-hp").textContent = game.enemy.hp;
+
+  // 法力水晶
+  const manaEl = document.getElementById("mana-display");
+  manaEl.innerHTML = "";
+  for (let i = 0; i < 10; i++) {
+    const crystal = document.createElement("div");
+    crystal.className = "mana-crystal" + (i < game.player.mana ? "" : " empty");
+    manaEl.appendChild(crystal);
+  }
+
+  // 回合資訊
+  const turnInfo = document.getElementById("turn-info");
+  if (!game.started) {
+    turnInfo.textContent = "點擊開始遊戲";
+  } else if (game.gameOver) {
+    turnInfo.textContent = "遊戲結束";
+  } else {
+    turnInfo.textContent = game.turn === "player" ? "你的回合" : "敵方回合";
+  }
+
+  // 結束回合按鈕
+  const btn = document.getElementById("end-turn-btn");
+if (!game.started) {
+  btn.disabled = false;               // 遊戲還沒開始時，允許點擊
+  btn.textContent = "開始遊戲";
+} else {
+  btn.disabled = game.gameOver || game.turn !== "player";
+  btn.textContent = "結束回合";
+}
+
+  // ===== 渲染手牌與場地 =====
+  renderHand("player");
+  renderHand("enemy", true); // 敵方顯示牌背
+  renderBoard("player");
+  renderBoard("enemy");
+}
+
+function renderHand(who, hide = false) {
+  const el = document.getElementById(who + "-hand");
+  el.innerHTML = "";
+  const hand = game[who].hand;
+
+  hand.forEach((card, index) => {
+    if (hide) {
+      const back = document.createElement("div");
+      back.className = "card-back";
+      el.appendChild(back);
+    } else {
+      const cardEl = createCardElement(card);
+      cardEl.addEventListener("click", () => {
+        if (game.turn === "player" && !game.gameOver) {
+          playCard("player", index);
+        }
+      });
+      // 法力不夠就變暗
+      if (card.cost > game.player.mana) {
+        cardEl.style.opacity = "0.45";
+        cardEl.style.cursor = "not-allowed";
+      }
+      el.appendChild(cardEl);
+    }
+  });
+}
+
+function renderBoard(who) {
+  const el = document.getElementById(who + "-board");
+  el.innerHTML = "";
+  const board = game[who].board;
+
+  board.forEach((card, index) => {
+    const cardEl = createCardElement(card);
+
+    if (who === "player") {
+      // 玩家場上的牌：點擊選取（準備攻擊）
+      if (card.canAttack && !card.exhausted) {
+        cardEl.classList.add("can-attack");
+      }
+      if (game.selectedCard && game.selectedCard.uid === card.uid) {
+        cardEl.classList.add("selected");
+      }
+      cardEl.addEventListener("click", () => {
+        if (game.turn !== "player" || game.gameOver) return;
+        if (!card.canAttack || card.exhausted) return;
+
+        if (game.selectedCard && game.selectedCard.uid === card.uid) {
+          game.selectedCard = null; // 取消選取
+        } else {
+          game.selectedCard = card;
+        }
+        render();
+        updateHint();
+      });
+    } else {
+      // 敵方場上的牌：如果玩家有選取隨從，點擊就攻擊它
+      cardEl.addEventListener("click", () => {
+        if (game.turn === "player" && game.selectedCard && !game.gameOver) {
+          attack(game.selectedCard, "minion", index);
+        }
+      });
+    }
+
+    el.appendChild(cardEl);
+  });
+}
+
+function createCardElement(card) {
+  const div = document.createElement("div");
+  div.className = "card";
+  if (card.exhausted) div.classList.add("exhausted");
+
+  div.innerHTML = `
+    <div class="cost">${card.cost}</div>
+    <div class="name">${card.name}</div>
+    <div class="stats">
+      <span class="attack">${card.attack}</span>
+      <span class="health">${card.health}</span>
+    </div>
+  `;
+  return div;
+}
+
+/* =========================================================
+   提示文字
+   ========================================================= */
+function updateHint() {
+  const hint = document.getElementById("player-hint");
+  if (!game.started) {
+    hint.textContent = "點擊下方「開始遊戲」按鈕";
+    return;
+  }
+  if (game.gameOver) {
+    hint.textContent = "重新整理頁面可再玩一次";
+    return;
+  }
+  if (game.turn !== "player") {
+    hint.textContent = "敵方思考中...";
+    return;
+  }
+  if (game.selectedCard) {
+    hint.textContent = "已選取隨從 → 點擊敵方隨從或敵方英雄頭像區域進行攻擊";
+    return;
+  }
+  hint.textContent = "點擊手牌出牌｜點擊場上綠色邊框隨從選取攻擊｜點擊「結束回合」";
+}
+
+/* =========================================================
+   訊息顯示
+   ========================================================= */
+function showMessage(text) {
+  const el = document.getElementById("message");
+  el.textContent = text;
+  el.classList.add("show");
+}
+function showTempMessage(text) {
+  const el = document.getElementById("message");
+  el.textContent = text;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 1200);
+}
+
+/* =========================================================
+   開始遊戲
+   ========================================================= */
+function startGame() {
+  // 重置狀態
+  game.player = { hp: 30, mana: 0, maxMana: 0, hand: [], board: [], deck: [] };
+  game.enemy  = { hp: 30, mana: 0, maxMana: 0, hand: [], board: [], deck: [] };
+  game.turn = "player";
+  game.selectedCard = null;
+  game.gameOver = false;
+  game.started = true;
+
+  initDecks();
+  drawCard("player", 3);
+  drawCard("enemy", 3);
+
+  // 隱藏訊息
+  document.getElementById("message").classList.remove("show");
+
+  // 先讓玩家開始
+  startTurn("player");
+}
+
+/* =========================================================
+   事件綁定
+   ========================================================= */
+document.getElementById("end-turn-btn").addEventListener("click", endTurn);
+
+// 點擊敵方生命值區域 = 攻擊英雄
+document.getElementById("enemy-hp").style.cursor = "pointer";
+document.getElementById("enemy-hp").addEventListener("click", () => {
+  if (game.selectedCard && game.turn === "player" && !game.gameOver) {
+    attack(game.selectedCard, "hero");
+  }
+});
+
+// 一開始顯示開始按鈕（用結束回合按鈕暫時充當）
+const startBtn = document.getElementById("end-turn-btn");
+
+startBtn.addEventListener("click", () => {
+  if (!game.started) {
+    // 第一次點擊 → 開始遊戲
+    startGame();
+  } else {
+    // 之後點擊 → 結束回合
+    endTurn();
+  }
+});
+
+// 初始渲染
+render();
+updateHint();
+</script>
+</body>
+</html>
