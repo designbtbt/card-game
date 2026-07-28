@@ -111,6 +111,17 @@
         }
         #btn-action:active { background-color: rgba(14, 165, 233, 1); transform: translate(-50%, -50%) scale(0.92); }
 
+        /* Comment 按鍵樣式 */
+        #btn-comment {
+            position: absolute;
+            top: 10px; left: 120px;
+            color: #38bdf8; font-size: 13px; font-weight: bold;
+            background: rgba(15, 23, 42, 0.8); padding: 8px 12px; border-radius: 5px;
+            border: 1px solid #38bdf8; cursor: pointer;
+            pointer-events: auto; z-index: 20;
+        }
+        #btn-comment:active { background: rgba(56, 189, 248, 0.2); }
+
         #desktop-hint {
             position: absolute; top: 10px; left: 10px;
             color: rgba(255, 255, 255, 0.8); font-size: 12px;
@@ -133,9 +144,10 @@
 
     <div id="ui-layer">
         <div id="desktop-hint">
-            🌌 <b>星際漂移與平穩導航</b><br>
-            已降低推進加速度與最高速度，便於精準操控飛船與收集晶體！
+            🌌 <b>星際漂移與留言板</b><br>
+            點擊左上角 <b>💬 留言</b> 可以在當前座標留下你的星際足跡！
         </div>
+        <div id="btn-comment" onclick="leaveComment()">💬 留言</div>
         <div id="score-board">晶體: <span id="score">0</span> / 5</div>
         <div id="dialogue-box"></div>
         
@@ -198,6 +210,9 @@
             color: '#38bdf8' 
         };
 
+        // 儲存留言的陣列
+        let comments = [];
+
         const stars = [];
         for (let i = 0; i < 200; i++) {
             stars.push({
@@ -227,14 +242,27 @@
         let dialogueTimer = null;
         const chargeRing = document.getElementById('charge-ring');
 
+        function leaveComment() {
+            let text = prompt("請輸入你想在此座標留下的星際留言：");
+            if (text && text.trim() !== "") {
+                comments.push({
+                    x: player.x,
+                    y: player.y,
+                    text: text.trim()
+                });
+                dialogueBox.innerText = `💬 成功在當前座標留下留言！`;
+                dialogueBox.style.display = 'block';
+                if (dialogueTimer) clearTimeout(dialogueTimer);
+                dialogueTimer = setTimeout(() => dialogueBox.style.display = 'none', 2500);
+            }
+        }
+
         function update() {
             if (player.isAccelerating) {
-                // 降低推進加速度 (原本 0.45 降至 0.2)
                 let accelPower = 0.2;
                 player.vx += Math.cos(player.angle) * accelPower;
                 player.vy += Math.sin(player.angle) * accelPower;
 
-                // 降低最高速度限制 (原本 16 降至 7)
                 let currentSpeed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
                 let maxSpeed = 7;
                 if (currentSpeed > maxSpeed) {
@@ -367,6 +395,19 @@
                 ctx.fill();
             });
 
+            // 繪製世界中的留言
+            comments.forEach(c => {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '12px sans-serif';
+                ctx.fillStyle = '#38bdf8';
+                ctx.textAlign = 'center';
+                ctx.fillText(`💬 ${c.text}`, c.x, c.y - 12);
+            });
+
             planets.forEach(planet => {
                 ctx.fillStyle = planet.color;
                 ctx.shadowBlur = 20;
@@ -480,7 +521,7 @@
         }
 
         function interact() {
-            dialogueBox.innerText = `🛸 飛船引擎狀態：目前收集晶體 ${player.score} / 5。已調整為更平穩的低速航行模式！`;
+            dialogueBox.innerText = `🛸 飛船引擎狀態：目前收集晶體 ${player.score} / 5。可隨時點擊左上角「💬 留言」留下足跡！`;
             dialogueBox.style.display = 'block';
             if (dialogueTimer) clearTimeout(dialogueTimer);
             dialogueTimer = setTimeout(() => dialogueBox.style.display = 'none', 3000);
