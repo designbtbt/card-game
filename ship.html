@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>全螢幕跟隨視角 RPG - 磁力星際彈射與資源採集版</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background-color: #030712; overflow: hidden;
+            font-family: sans-serif; touch-action: none;
+            user-select: none;
+        }
+        canvas { display: block; }
+        
+        #ui-layer {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%; pointer-events: none;
+        }
+        
+        #dialogue-box {
+            position: absolute; top: 15%; left: 50%;
+            transform: translateX(-50%); width: 80%; max-width: 400px;
+            background-color: rgba(15, 23, 42, 0.9); color: white;
+            padding: 15px; border: 2px solid #38bdf8; border-radius: 8px;
+            font-size: 16px; text-align: center; display: none;
+            pointer-events: auto; z-index: 10;
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+        }
+
+        #controls-wrapper {
+            position: absolute; 
+            bottom: 25px; 
+            left: 50%; 
+            transform: translateX(-50%);
+            width: 190px; height: 190px;
+            pointer-events: auto; 
+            opacity: 0.95;
+        }
+
+        #compass-base {
+            width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            border: 4px solid #38bdf8; border-radius: 50%;
+            position: relative; box-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
+            cursor: pointer; overflow: hidden;
+        }
+
+        #minimap-canvas {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 130px; height: 130px;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        #compass-ticks {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+        }
+
+        #charge-ring {
+            position: absolute;
+            top: -6px; left: -6px;
+            width: 198px; height: 198px;
+            border-radius: 50%;
+            border: 4px solid transparent;
+            pointer-events: none;
+            box-sizing: border-box;
+            transition: border-color 0.1s;
+        }
+
+        #compass-needle {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 6px; height: 75px;
+            background: linear-gradient(to top, rgba(56, 189, 248, 0.7), #38bdf8);
+            transform-origin: bottom center;
+            transform: translate(-50%, -100%) rotate(0deg);
+            border-radius: 3px;
+            pointer-events: none;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+            display: block;
+        }
+        
+        #compass-needle::after {
+            content: '';
+            position: absolute;
+            top: -6px; left: 50%;
+            transform: translateX(-50%);
+            border-left: 7px solid transparent;
+            border-right: 7px solid transparent;
+            border-bottom: 12px solid #38bdf8;
+        }
+
+        #btn-action { 
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 44px; height: 44px;
+            background-color: rgba(56, 189, 248, 0.9);
+            border: 2px solid #fff; border-radius: 50%;
+            font-size: 13px; color: #0f172a; font-weight: bold;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; z-index: 5;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+        }
+        #btn-action:active { background-color: rgba(14, 165, 233, 1); transform: translate(-50%, -50%) scale(0.92); }
+
+        #desktop-hint {
+            position: absolute; top: 10px; left: 10px;
+            color: rgba(255, 255, 255, 0.8); font-size: 12px;
+            background: rgba(15, 23, 42, 0.7); padding: 8px; border-radius: 5px;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            pointer-events: auto;
+        }
+
+        #score-board {
+            position: absolute; top: 10px; right: 10px;
+            color: #38bdf8; font-size: 14px; font-weight: bold;
+            background: rgba(15, 23, 42, 0.8); padding: 8px 12px; border-radius: 5px;
+            border: 1px solid #38bdf8;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div id="desktop-hint">
+            🌌 <b>星際漂移與噴射火焰</b><br>
+            長按羅盤控制前進方向，觀看紅黃三角噴射火焰加速！
+        </div>
+        <div id="score-board">晶體: <span id="score">0</span> / 5</div>
+        <div id="dialogue-box"></div>
+        
+        <div id="controls-wrapper">
+            <div id="compass-base">
+                <canvas id="minimap-canvas" width="130" height="130"></canvas>
+                <svg id="compass-ticks" viewBox="0 0 190 190">
+                    <g stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.6">
+                        <line x1="95" y1="4" x2="95" y2="10" />
+                        <line x1="140.5" y1="16.5" x2="137.5" y2="21.7" />
+                        <line x1="173.5" y1="49.5" x2="168.3" y2="52.5" />
+                        <line x1="186" y1="95" x2="180" y2="95" />
+                        <line x1="173.5" y1="140.5" x2="168.3" y2="137.5" />
+                        <line x1="140.5" y1="173.5" x2="137.5" y2="168.3" />
+                        <line x1="95" y1="186" x2="95" y2="180" />
+                        <line x1="49.5" y1="173.5" x2="52.5" y2="168.3" />
+                        <line x1="16.5" y1="140.5" x2="21.7" y2="137.5" />
+                        <line x1="4" y1="95" x2="10" y2="95" />
+                        <line x1="16.5" y1="49.5" x2="21.7" y2="52.5" />
+                        <line x1="49.5" y1="16.5" x2="52.5" y2="21.7" />
+                    </g>
+                    <text x="95" y="24" fill="#38bdf8" font-size="12" font-weight="bold" text-anchor="middle">N</text>
+                    <text x="164" y="99" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">E</text>
+                    <text x="95" y="176" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">S</text>
+                    <text x="26" y="99" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">W</text>
+                </svg>
+                <div id="charge-ring"></div>
+                <div id="compass-needle"></div>
+            </div>
+            <div class="btn" id="btn-action">🛸</div> 
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const dialogueBox = document.getElementById('dialogue-box');
+        const scoreEl = document.getElementById('score');
+
+        const WORLD_WIDTH = 3000;
+        const WORLD_HEIGHT = 3000;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const player = { 
+            x: WORLD_WIDTH / 2, 
+            y: WORLD_HEIGHT / 2, 
+            width: 28, 
+            height: 28, 
+            vx: 0, 
+            vy: 0,
+            isAccelerating: false,
+            angle: 0,
+            score: 0,
+            color: '#38bdf8' 
+        };
+
+        const stars = [];
+        for (let i = 0; i < 200; i++) {
+            stars.push({
+                x: Math.random() * WORLD_WIDTH,
+                y: Math.random() * WORLD_HEIGHT,
+                radius: Math.random() * 2 + 0.5,
+                alpha: Math.random() * 0.7 + 0.3
+            });
+        }
+
+        const planets = [
+            { x: 1000, y: 1000, radius: 70, color: '#8b5cf6', pull: 0.15, name: '紫微引力核' },
+            { x: 2000, y: 800, radius: 50, color: '#ec4899', pull: 0.1, name: '赤紅隕石區' },
+            { x: 1500, y: 2200, radius: 90, color: '#3b82f6', pull: 0.2, name: '深藍重力巨星' }
+        ];
+
+        let crystals = [];
+        for (let i = 0; i < 10; i++) {
+            crystals.push({
+                x: Math.random() * (WORLD_WIDTH - 400) + 200,
+                y: Math.random() * (WORLD_HEIGHT - 400) + 200,
+                radius: 12,
+                collected: false
+            });
+        }
+
+        let dialogueTimer = null;
+        const chargeRing = document.getElementById('charge-ring');
+
+        function update() {
+            if (player.isAccelerating) {
+                let accelPower = 0.45;
+                player.vx += Math.cos(player.angle) * accelPower;
+                player.vy += Math.sin(player.angle) * accelPower;
+
+                let currentSpeed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
+                let maxSpeed = 16;
+                if (currentSpeed > maxSpeed) {
+                    player.vx = (player.vx / currentSpeed) * maxSpeed;
+                    player.vy = (player.vy / currentSpeed) * maxSpeed;
+                }
+
+                chargeRing.style.border = `4px solid #38bdf8`;
+                chargeRing.style.boxShadow = `0 0 12px #38bdf8`;
+            } else {
+                chargeRing.style.border = '4px solid transparent';
+                chargeRing.style.boxShadow = 'none';
+            }
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            if (player.x < 50) { player.x = 50; player.vx = -player.vx * 0.7; }
+            if (player.x > WORLD_WIDTH - 50) { player.x = WORLD_WIDTH - 50; player.vx = -player.vx * 0.7; }
+            if (player.y < 50) { player.y = 50; player.vy = -player.vy * 0.7; }
+            if (player.y > WORLD_HEIGHT - 50) { player.y = WORLD_HEIGHT - 50; player.vy = -player.vy * 0.7; }
+
+            if (!player.isAccelerating) {
+                player.vx *= 0.992;
+                player.vy *= 0.992;
+            }
+
+            planets.forEach(planet => {
+                let dx = planet.x - player.x;
+                let dy = planet.y - player.y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                
+                if (dist < planet.radius + player.width / 2) {
+                    let angle = Math.atan2(dy, dx);
+                    player.x = planet.x - Math.cos(angle) * (planet.radius + player.width / 2);
+                    player.y = planet.y - Math.sin(angle) * (planet.radius + player.width / 2);
+                    
+                    let dot = player.vx * Math.cos(angle) + player.vy * Math.sin(angle);
+                    if (dot > 0) {
+                        player.vx -= dot * Math.cos(angle) * 1.2;
+                        player.vy -= dot * Math.sin(angle) * 1.2;
+                    }
+                } else if (dist < 350) {
+                    let force = planet.pull * (1 - dist / 350);
+                    player.vx += (dx / dist) * force;
+                    player.vy += (dy / dist) * force;
+                }
+            });
+
+            crystals.forEach(crystal => {
+                if (!crystal.collected) {
+                    let dx = crystal.x - player.x;
+                    let dy = crystal.y - player.y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < player.width / 2 + crystal.radius) {
+                        crystal.collected = true;
+                        player.score++;
+                        scoreEl.innerText = player.score;
+                        dialogueBox.innerText = `✨ 成功收集星際晶體！目前分數：${player.score}`;
+                        dialogueBox.style.display = 'block';
+                        if (dialogueTimer) clearTimeout(dialogueTimer);
+                        dialogueTimer = setTimeout(() => dialogueBox.style.display = 'none', 2500);
+                    }
+                }
+            });
+        }
+
+        const compassBase = document.getElementById('compass-base');
+        const compassNeedle = document.getElementById('compass-needle');
+
+        function startCompassControl(clientX, clientY) {
+            let rect = compassBase.getBoundingClientRect();
+            let centerX = rect.left + rect.width / 2;
+            let centerY = rect.top + rect.height / 2;
+            
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            let angleRad = Math.atan2(dy, dx);
+            let angleDeg = angleRad * (180 / Math.PI) + 90;
+
+            player.isAccelerating = true;
+            player.angle = angleRad;
+
+            compassNeedle.style.transform = `translate(-50%, -100%) rotate(${angleDeg}deg)`;
+        }
+
+        function updateCompassControl(clientX, clientY) {
+            if (!player.isAccelerating) return;
+            let rect = compassBase.getBoundingClientRect();
+            let centerX = rect.left + rect.width / 2;
+            let centerY = rect.top + rect.height / 2;
+            
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            let angleRad = Math.atan2(dy, dx);
+            let angleDeg = angleRad * (180 / Math.PI) + 90;
+
+            player.angle = angleRad;
+            compassNeedle.style.transform = `translate(-50%, -100%) rotate(${angleDeg}deg)`;
+        }
+
+        function stopCompassControl() {
+            player.isAccelerating = false;
+        }
+
+        compassBase.addEventListener('mousedown', (e) => { e.preventDefault(); startCompassControl(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', (e) => { if (player.isAccelerating) updateCompassControl(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', () => { stopCompassControl(); });
+
+        compassBase.addEventListener('touchstart', (e) => { e.preventDefault(); startCompassControl(e.touches[0].clientX, e.touches[0].clientY); });
+        window.addEventListener('touchmove', (e) => { if (player.isAccelerating) updateCompassControl(e.touches[0].clientX, e.touches[0].clientY); });
+        window.addEventListener('touchend', () => { stopCompassControl(); });
+
+        function draw() {
+            ctx.fillStyle = '#030712';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            let cameraX = player.x - canvas.width / 2;
+            let cameraY = player.y - canvas.height / 2;
+            cameraX = Math.max(0, Math.min(cameraX, WORLD_WIDTH - canvas.width));
+            cameraY = Math.max(0, Math.min(cameraY, WORLD_HEIGHT - canvas.height));
+
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            stars.forEach(star => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            planets.forEach(planet => {
+                ctx.fillStyle = planet.color;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = planet.color;
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                ctx.strokeStyle = planet.color;
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, 350, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#fff';
+                ctx.font = '12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(planet.name, planet.x, planet.y - planet.radius - 10);
+            });
+
+            crystals.forEach(crystal => {
+                if (!crystal.collected) {
+                    ctx.fillStyle = '#facc15';
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#facc15';
+                    ctx.beginPath();
+                    ctx.arc(crystal.x, crystal.y, crystal.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            });
+
+            if (player.isAccelerating) {
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.moveTo(player.x, player.y);
+                ctx.lineTo(player.x + Math.cos(player.angle) * 80, player.y + Math.sin(player.angle) * 80);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // 繪製飛船與噴射火焰
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            // 飛船箭嘴向前方向跟據羅盤方向 (player.angle)
+            ctx.rotate(player.angle + Math.PI / 2);
+
+            // 如果正在加速，繪製紅黃三角塊噴射火焰（在飛船尾部）
+            if (player.isAccelerating) {
+                let flamePulse = Math.random() * 6;
+                // 外層黃色大三角焰
+                ctx.fillStyle = '#eab308';
+                ctx.beginPath();
+                ctx.moveTo(0, player.height / 2 + 20 + flamePulse);
+                ctx.lineTo(-player.width / 3, player.height / 2);
+                ctx.lineTo(player.width / 3, player.height / 2);
+                ctx.closePath();
+                ctx.fill();
+
+                // 內層紅色核心焰
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.moveTo(0, player.height / 2 + 12 + flamePulse * 0.6);
+                ctx.lineTo(-player.width / 5, player.height / 2);
+                ctx.lineTo(player.width / 5, player.height / 2);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 飛船機身
+            ctx.fillStyle = player.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = player.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -player.height / 2);
+            ctx.lineTo(player.width / 2, player.height / 2);
+            ctx.lineTo(-player.width / 2, player.height / 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            ctx.restore(); 
+
+            drawEmbeddedMinimap();
+        }
+
+        function drawEmbeddedMinimap() {
+            const mmCanvas = document.getElementById('minimap-canvas');
+            const mmCtx = mmCanvas.getContext('2d');
+            const mmSize = 130;
+            const scaleX = mmSize / WORLD_WIDTH;
+            const scaleY = mmSize / WORLD_HEIGHT;
+
+            mmCtx.clearRect(0, 0, mmSize, mmSize);
+
+            planets.forEach(planet => {
+                mmCtx.fillStyle = planet.color;
+                mmCtx.beginPath();
+                mmCtx.arc(planet.x * scaleX, planet.y * scaleY, planet.radius * scaleX * 1.5, 0, Math.PI * 2);
+                mmCtx.fill();
+            });
+
+            crystals.forEach(crystal => {
+                if (!crystal.collected) {
+                    mmCtx.fillStyle = '#facc15';
+                    mmCtx.fillRect(crystal.x * scaleX - 1.5, crystal.y * scaleY - 1.5, 3, 3);
+                }
+            });
+
+            mmCtx.fillStyle = '#38bdf8';
+            mmCtx.fillRect(player.x * scaleX - 2, player.y * scaleY - 2, 4, 4);
+        }
+
+        function interact() {
+            dialogueBox.innerText = `🛸 飛船引擎狀態：目前收集晶體 ${player.score} / 5。羅盤長按可同步控制飛船噴射方向與火焰加速！`;
+            dialogueBox.style.display = 'block';
+            if (dialogueTimer) clearTimeout(dialogueTimer);
+            dialogueTimer = setTimeout(() => dialogueBox.style.display = 'none', 3000);
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        document.getElementById('btn-action').addEventListener('click', interact);
+        window.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') interact(); });
+
+        gameLoop();
+    </script>
+</body>
+</html>
