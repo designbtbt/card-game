@@ -133,8 +133,8 @@
 
     <div id="ui-layer">
         <div id="desktop-hint">
-            🌌 <b>星際漂移與噴射火焰</b><br>
-            長按羅盤控制前進方向，觀看紅黃三角噴射火焰加速！
+            🌌 <b>星際漂移與平穩導航</b><br>
+            已降低推進加速度與最高速度，便於精準操控飛船與收集晶體！
         </div>
         <div id="score-board">晶體: <span id="score">0</span> / 5</div>
         <div id="dialogue-box"></div>
@@ -229,12 +229,14 @@
 
         function update() {
             if (player.isAccelerating) {
-                let accelPower = 0.45;
+                // 降低推進加速度 (原本 0.45 降至 0.2)
+                let accelPower = 0.2;
                 player.vx += Math.cos(player.angle) * accelPower;
                 player.vy += Math.sin(player.angle) * accelPower;
 
+                // 降低最高速度限制 (原本 16 降至 7)
                 let currentSpeed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
-                let maxSpeed = 16;
+                let maxSpeed = 7;
                 if (currentSpeed > maxSpeed) {
                     player.vx = (player.vx / currentSpeed) * maxSpeed;
                     player.vy = (player.vy / currentSpeed) * maxSpeed;
@@ -411,16 +413,12 @@
                 ctx.setLineDash([]);
             }
 
-            // 繪製飛船與噴射火焰
             ctx.save();
             ctx.translate(player.x, player.y);
-            // 飛船箭嘴向前方向跟據羅盤方向 (player.angle)
             ctx.rotate(player.angle + Math.PI / 2);
 
-            // 如果正在加速，繪製紅黃三角塊噴射火焰（在飛船尾部）
             if (player.isAccelerating) {
                 let flamePulse = Math.random() * 6;
-                // 外層黃色大三角焰
                 ctx.fillStyle = '#eab308';
                 ctx.beginPath();
                 ctx.moveTo(0, player.height / 2 + 20 + flamePulse);
@@ -429,7 +427,6 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // 內層紅色核心焰
                 ctx.fillStyle = '#ef4444';
                 ctx.beginPath();
                 ctx.moveTo(0, player.height / 2 + 12 + flamePulse * 0.6);
@@ -439,7 +436,6 @@
                 ctx.fill();
             }
 
-            // 飛船機身
             ctx.fillStyle = player.color;
             ctx.shadowBlur = 10;
             ctx.shadowColor = player.color;
@@ -484,7 +480,7 @@
         }
 
         function interact() {
-            dialogueBox.innerText = `🛸 飛船引擎狀態：目前收集晶體 ${player.score} / 5。羅盤長按可同步控制飛船噴射方向與火焰加速！`;
+            dialogueBox.innerText = `🛸 飛船引擎狀態：目前收集晶體 ${player.score} / 5。已調整為更平穩的低速航行模式！`;
             dialogueBox.style.display = 'block';
             if (dialogueTimer) clearTimeout(dialogueTimer);
             dialogueTimer = setTimeout(() => dialogueBox.style.display = 'none', 3000);
