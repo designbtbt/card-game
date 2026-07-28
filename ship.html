@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>全螢幕跟隨視角 RPG - 磁力星際彈射與資源採集版</title>
+    <title>全螢幕跟隨視角 RPG - 外星人追逐與黏附系統</title>
     <style>
         body, html {
             margin: 0; padding: 0;
@@ -143,8 +143,8 @@
 
     <div id="ui-layer">
         <div id="desktop-hint">
-            🌌 <b>星際漂移與 UFO 碰撞系統</b><br>
-            碰撞隨機巡邏的 UFO 可將其撞飛，星球表面會即時顯示引力範圍內的 LIKE 總數！
+            🌌 <b>外星人黏附與引力彈飛系統</b><br>
+            小心高速外星人！被黏附會拖慢速度，帶入星球引力範圍即可將其彈回牆邊！
         </div>
         <div id="btn-like" onclick="leaveLike()">❤️ LIKE</div>
         <div id="score-board">晶體: <span id="score">0</span> / 5</div>
@@ -233,7 +233,7 @@
             { x: 1500, y: 2200, radius: 90, color: '#3b82f6', pull: 0.2, name: '深藍重力巨星' }
         ];
 
-        // 隨機 UFO 數量 (20 - 30 之間亂數)
+        // UFO 陣列
         const ufoCount = Math.floor(Math.random() * 11) + 20;
         let ufos = [];
         for (let i = 0; i < ufoCount; i++) {
@@ -247,6 +247,23 @@
                 targetRotation: 0,
                 isHit: false,
                 hitTimer: 0
+            });
+        }
+
+        // 外 alien 陣列 (數量 15-30)
+        const alienCount = Math.floor(Math.random() * 16) + 15;
+        let aliens = [];
+        for (let i = 0; i < alienCount; i++) {
+            let radius = 15;
+            aliens.push({
+                x: Math.random() * (WORLD_WIDTH - 600) + 300,
+                y: Math.random() * (WORLD_HEIGHT - 600) + 300,
+                radius: radius,
+                sightRange: radius * 10, // 視線範圍：外星人大小*10
+                vx: (Math.random() - 0.5) * 1.5 * 5, // 移動速度為 UFO * 5
+                vy: (Math.random() - 0.5) * 1.5 * 5,
+                state: 'wandering', // wandering, chasing, attached, returning
+                returnTarget: { x: 0, y: 0 }
             });
         }
 
@@ -283,13 +300,18 @@
                 if (star.y > WORLD_HEIGHT) star.y = 0;
             });
 
+            // 計算當前附着的外星人數量以降低加速效能
+            let attachedCount = aliens.filter(a => a.state === 'attached').length;
+            let accelerationPenalty = 1 - (attachedCount * 0.15); // 每黏一隻減慢加速
+            if (accelerationPenalty < 0.2) accelerationPenalty = 0.2;
+
             if (player.isAccelerating) {
-                let accelPower = 0.2;
+                let accelPower = 0.2 * accelerationPenalty;
                 player.vx += Math.cos(player.angle) * accelPower;
                 player.vy += Math.sin(player.angle) * accelPower;
 
                 let currentSpeed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
-                let maxSpeed = 7;
+                let maxSpeed = 7 * accelerationPenalty;
                 if (currentSpeed > maxSpeed) {
                     player.vx = (player.vx / currentSpeed) * maxSpeed;
                     player.vy = (player.vy / currentSpeed) * maxSpeed;
@@ -298,7 +320,6 @@
                 chargeRing.style.border = `4px solid #38bdf8`;
                 chargeRing.style.boxShadow = `0 0 12px #38bdf8`;
 
-                // 白色加速粒子動畫 (從前方飛到後方)
                 let spawnDist = 120;
                 let spawnAngle = player.angle + (Math.random() - 0.5) * 0.8;
                 forwardParticles.push({
@@ -342,6 +363,97 @@
                 player.vx *= 0.992;
                 player.vy *= 0.992;
             }
+
+            // 檢測玩家是否進入任何星球引力範圍 (半徑 350)
+            let inPlanetGravity = false;
+            planets.forEach(planet => {
+                let dx = planet.x - player.x;
+                let dy = planet.y - player.y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < 350) {
+                    inPlanetGravity = true;
+                }
+            });
+
+            // 更新外星人邏輯
+            aliens.forEach(alien => {
+                // 外星人不能進入星球引力範圍限制 (簡單檢查若太靠近星球則推開或導向其他方向)
+                planets.forEach(planet => {
+                    let pdx = alien.x - planet.x;
+                    let pdy = alien.y - planet.y;
+                    let pdist = Math.sqrt(pdx * pdx + pdy * pdy);
+                    if (pdist < planet.radius + alien.radius + 20) {
+                        let pAngle = Math.atan2(pdy, pdx);
+                        alien.x = planet.x + Math.cos(pAngle) * (planet.radius + alien.radius + 25);
+                        alien.y = planet.y + Math.sin(pAngle) * (planet.radius + alien.radius + 25);
+                        alien.vx *= -1;
+                        alien.vy *= -1;
+                    }
+                });
+
+                if (alien.state === 'wandering') {
+                    alien.x += alien.vx;
+                    alien.y += alien.vy;
+                    if (Math.random() < 0.02) {
+                        alien.vx = (Math.random() - 0.5) * 1.5 * 5;
+                        alien.vy = (Math.random() - 0.5) * 1.5 * 5;
+                    }
+                    if (alien.x < 100 || alien.x > WORLD_WIDTH - 100) alien.vx *= -1;
+                    if (alien.y < 100 || alien.y > WORLD_HEIGHT - 100) alien.vy *= -1;
+
+                    // 檢查是否進入視線範圍
+                    let dx = player.x - alien.x;
+                    let dy = player.y - alien.y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < alien.sightRange) {
+                        alien.state = 'chasing';
+                    }
+                } else if (alien.state === 'chasing') {
+                    let dx = player.x - alien.x;
+                    let dy = player.y - alien.y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+                    let angle = Math.atan2(dy, dx);
+                    let chaseSpeed = 3.5 * 5; // 衝刺速度
+                    alien.vx = Math.cos(angle) * chaseSpeed;
+                    alien.vy = Math.sin(angle) * chaseSpeed;
+                    alien.x += alien.vx;
+                    alien.y += alien.vy;
+
+                    // 當撞到角色時黏著
+                    if (dist < player.width / 2 + alien.radius) {
+                        alien.state = 'attached';
+                    }
+                } else if (alien.state === 'attached') {
+                    // 黏著在玩家身上附近隨機固定偏移
+                    alien.x = player.x + Math.sin(alien.x) * 15;
+                    alien.y = player.y + Math.cos(alien.y) * 15;
+
+                    // 如果被拖慢的玩家進入星球引力範圍，外星人被彈走到牆邊然後回復 DEFAULT
+                    if (inPlanetGravity) {
+                        alien.state = 'returning';
+                        // 彈射到最近的牆邊
+                        let targetX = alien.x < WORLD_WIDTH / 2 ? 50 : WORLD_WIDTH - 50;
+                        let targetY = alien.y < WORLD_HEIGHT / 2 ? 50 : WORLD_HEIGHT - 50;
+                        if (Math.random() > 0.5) targetX = Math.random() * WORLD_WIDTH;
+                        else targetY = Math.random() * WORLD_HEIGHT;
+
+                        let rAngle = Math.atan2(targetY - alien.y, targetX - alien.x);
+                        let returnSpeed = 20;
+                        alien.vx = Math.cos(rAngle) * returnSpeed;
+                        alien.vy = Math.sin(rAngle) * returnSpeed;
+                        alien.returnTarget = { x: targetX, y: targetY };
+                    }
+                } else if (alien.state === 'returning') {
+                    alien.x += alien.vx;
+                    alien.y += alien.vy;
+                    // 當接近牆邊或一段時間後回復 wandering
+                    if (alien.x <= 100 || alien.x >= WORLD_WIDTH - 100 || alien.y <= 100 || alien.y >= WORLD_HEIGHT - 100) {
+                        alien.state = 'wandering';
+                        alien.vx = (Math.random() - 0.5) * 1.5 * 5;
+                        alien.vy = (Math.random() - 0.5) * 1.5 * 5;
+                    }
+                }
+            });
 
             ufos.forEach(ufo => {
                 if (ufo.isHit) {
@@ -566,6 +678,35 @@
                 ctx.restore();
             });
 
+            // 繪製外星人與其視線範圍
+            aliens.forEach(alien => {
+                // 視線範圍指示圈 (僅在 wandering 狀態顯示淡色外圈)
+                if (alien.state === 'wandering') {
+                    ctx.strokeStyle = 'rgba(239, 68, 68, 0.15)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.arc(alien.x, alien.y, alien.sightRange, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.save();
+                ctx.translate(alien.x, alien.y);
+                ctx.fillStyle = '#ef4444';
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(0, 0, alien.radius, 0, Math.PI * 2);
+                ctx.fill();
+                // 眼睛
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(-4, -3, 3, 0, Math.PI * 2);
+                ctx.arc(4, -3, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.restore();
+            });
+
             crystals.forEach(crystal => {
                 if (!crystal.collected) {
                     ctx.fillStyle = '#facc15';
@@ -578,7 +719,6 @@
                 }
             });
 
-            // 繪製白色加速粒子
             forwardParticles.forEach(p => {
                 ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
                 ctx.beginPath();
@@ -662,6 +802,11 @@
             ufos.forEach(ufo => {
                 mmCtx.fillStyle = '#10b981';
                 mmCtx.fillRect(ufo.x * scaleX - 1.5, ufo.y * scaleY - 1.5, 3, 3);
+            });
+
+            aliens.forEach(alien => {
+                mmCtx.fillStyle = '#ef4444';
+                mmCtx.fillRect(alien.x * scaleX - 1, alien.y * scaleY - 1, 2, 2);
             });
 
             crystals.forEach(crystal => {
